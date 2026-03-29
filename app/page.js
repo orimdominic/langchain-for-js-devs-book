@@ -14,18 +14,17 @@ export default function Home() {
       method: "POST",
       body: JSON.stringify({ subject }),
     });
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    setStory("");
+    const { data } = await response.json();
+    // const reader = response.body.getReader();
+    // const decoder = new TextDecoder();
+    // setStory("");
 
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      const chunk = decoder.decode(value);
-      setStory((prev) => prev + chunk);
-    }
-
-    setStory((story) => marked.parse(story));
+    // while (true) {
+    //   const { value, done } = await reader.read();
+    //   if (done) break;
+    //   const chunk = decoder.decode(value);
+    //   setStory((prev) => prev + chunk);
+    // }
   };
 
   return (

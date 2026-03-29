@@ -1,13 +1,20 @@
 import { ChatGoogle } from "@langchain/google";
+import { RunnableSequence } from "@langchain/core/runnables";
 import { PromptTemplate } from "@langchain/core/prompts";
-import { StringOutputParser } from "@langchain/core/output_parsers";
-import { NextResponse } from "next/server";
+import { StructuredOutputParser } from "@langchain/core/output_parsers";
+import z from "zod";
 
-const template = PromptTemplate.fromTemplate(
-  "Write three-stanza poem about {subject}?",
+const structuredOutputParser = StructuredOutputParser.fromZodSchema(
+  z.object({
+    question: z.string().describe(`tell me a random geography trivia`),
+    answers: z
+      .array(z.string())
+      .describe(
+        `give four possible answers in a random order, out of which only one is correct`,
+      ),
+    correctIndex: z.number().describe(`the zero index of the correct answer`),
+  }),
 );
-
-const strOutputParser = new StringOutputParser();
 
 const model = new ChatGoogle({
   apiKey: process.env.GEMINI_API_KEY,
@@ -18,17 +25,16 @@ const model = new ChatGoogle({
 export async function POST(req) {
   const { subject } = await req.json();
 
-  const chain = template.pipe(model).pipe(strOutputParser);
-  const result = await chain.stream({ subject });
-
-  return new Response(result, {
-    headers: {
-      Connection: "keep-alive",
-      "Content-Encoding": "none",
-      "Cache-Control": "no-cache, no-transform",
-      "Content-Type": "text/event-stream; charset=utf-8",
-    },
+  const chain = RunnableSequence.from([
+    PromptTemplate.fromTemplate(
+      `Answer the user question as best as possible\n {format_instructions}`,
+    ),
+    model,
+    structuredOutputParser,
+  ]);
+  const result = await chain.invoke({
+    format_instructions: structuredOutputParser.getFormatInstructions(),
   });
-}
 
-async function streamStory(text) {}
+  return Response.json({ data: result });
+}
