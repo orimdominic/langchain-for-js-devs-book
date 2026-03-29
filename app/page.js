@@ -14,18 +14,28 @@ export default function Home() {
       method: "POST",
       body: JSON.stringify({ subject }),
     });
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    setStory("");
 
-    const { data } = await response.json();
-    setStory(marked.parse(data));
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      const chunk = decoder.decode(value);
+      setStory((prev) => prev + chunk);
+    }
+
+    setStory((story) => marked.parse(story));
   };
+
   return (
     <div>
       <main>
         <h1>The Story Maker</h1>
         <form onSubmit={onSubmitHandler}>
-          <label htmlFor="subject">Main subject of the story</label>
+          <label htmlFor="subject">Tell me a story about </label>
           <input type="subject" id="subject" />
-          <button>Ask AI</button>
+          <button>Generate story</button>
         </form>
         <div dangerouslySetInnerHTML={{ __html: story }}></div>
       </main>
