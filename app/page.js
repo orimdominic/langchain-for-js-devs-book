@@ -4,39 +4,26 @@ import { useState } from "react";
 import { marked } from "marked";
 
 export default function Home() {
-  const [story, setStory] = useState("");
+  const [answer, setAnswer] = useState([]);
 
-  const onSubmitHandler = async (event) => {
-    event.preventDefault();
-    const subject = event.target.subject.value;
-
+  const tellFact = async () => {
     const response = await fetch("api", {
       method: "POST",
-      body: JSON.stringify({ subject }),
     });
     const { data } = await response.json();
-    // const reader = response.body.getReader();
-    // const decoder = new TextDecoder();
-    // setStory("");
-
-    // while (true) {
-    //   const { value, done } = await reader.read();
-    //   if (done) break;
-    //   const chunk = decoder.decode(value);
-    //   setStory((prev) => prev + chunk);
-    // }
+    setAnswer((prev) => [...prev, data]);
   };
 
   return (
     <div>
       <main>
-        <h1>The Story Maker</h1>
-        <form onSubmit={onSubmitHandler}>
-          <label htmlFor="subject">Tell me a story about </label>
-          <input type="subject" id="subject" />
-          <button>Generate story</button>
-        </form>
-        <div dangerouslySetInnerHTML={{ __html: story }}></div>
+        <h1>Tea Facts</h1>
+        <button onClick={tellFact}>Tell a fact about my favourite drink</button>
+        <ul>
+          {answer.map((a) => (
+            <li key={a}>{a}</li>
+          ))}
+        </ul>
       </main>
     </div>
   );

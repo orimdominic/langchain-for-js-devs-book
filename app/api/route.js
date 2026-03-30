@@ -1,20 +1,13 @@
-import { ChatGoogle } from "@langchain/google";
-import { RunnableSequence } from "@langchain/core/runnables";
-import { PromptTemplate } from "@langchain/core/prompts";
-import { StructuredOutputParser } from "@langchain/core/output_parsers";
 import z from "zod";
+import { ChatGoogle } from "@langchain/google";
+import {
+  ChatPromptTemplate,
+  MessagesPlaceholder,
+} from "@langchain/core/prompts";
+import { StringOutputParser } from "@langchain/core/output_parsers";
+import { AIMessage, HumanMessage } from "langchain";
 
-const structuredOutputParser = StructuredOutputParser.fromZodSchema(
-  z.object({
-    question: z.string().describe(`tell me a random geography trivia`),
-    answers: z
-      .array(z.string())
-      .describe(
-        `give four possible answers in a random order, out of which only one is correct`,
-      ),
-    correctIndex: z.number().describe(`the zero index of the correct answer`),
-  }),
-);
+const chatHistory = [new HumanMessage("My favourite drink is tea")];
 
 const model = new ChatGoogle({
   apiKey: process.env.GEMINI_API_KEY,
@@ -22,19 +15,26 @@ const model = new ChatGoogle({
   temperature: 0.5,
 });
 
+const prompt = ChatPromptTemplate.fromMessages([
+  new MessagesPlaceholder("chat_history"),
+  ["human", "{input}"],
+]);
+const outputParser = new StringOutputParser();
+const chain = prompt.pipe(model).pipe(outputParser);
+
 export async function POST(req) {
-  const { subject } = await req.json();
+  const question = `Tell me a fact about my favourite drink. Don't repeat any of the previous facts.`;
+  chatHistory.push(new HumanMessage(question));
+  const fact = await chain.invoke(
+    {
+      input: question,
+      chat_history: chatHistory,
+    },
+    {
+      configurable: { sessionId: "xyz" /*Id of each chat for follow-up */ },
+    },
+  );
+  chatHistory.push(new AIMessage(fact));
 
-  const chain = RunnableSequence.from([
-    PromptTemplate.fromTemplate(
-      `Answer the user question as best as possible\n {format_instructions}`,
-    ),
-    model,
-    structuredOutputParser,
-  ]);
-  const result = await chain.invoke({
-    format_instructions: structuredOutputParser.getFormatInstructions(),
-  });
-
-  return Response.json({ data: result });
+  return Response.json({ data: fact });
 }
