@@ -1,23 +1,23 @@
-import path from "path";
 import { ChatGoogle } from "@langchain/google";
 import { MongoClient } from "mongodb";
-import { TextLoader } from "@langchain/classic/document_loaders/fs/text";
 import { formatDocumentsAsString } from "@langchain/classic/util/document";
-import { RecursiveCharacterTextSplitter } from "@langchain/textsplitters";
 import { PromptTemplate } from "@langchain/core/prompts";
 import {
   RunnableSequence,
   RunnablePassthrough,
 } from "@langchain/core/runnables";
+import { Document } from "@langchain/core/documents";
 import { MongoDBAtlasVectorSearch } from "@langchain/mongodb";
 import { StringOutputParser } from "@langchain/core/output_parsers";
 import { GoogleGenerativeAIEmbeddings } from "@langchain/google-genai";
 import { TaskType } from "@google/generative-ai";
 
+// WOrks but not accurate
+
 const model = new ChatGoogle({
   apiKey: process.env.GEMINI_API_KEY,
   model: "gemini-2.5-flash",
-  temperature: 0,
+  temperature: 0.5,
 });
 
 const embeddings = new GoogleGenerativeAIEmbeddings({
@@ -27,7 +27,8 @@ const embeddings = new GoogleGenerativeAIEmbeddings({
   apiKey: process.env.GEMINI_API_KEY,
 });
 
-const dstClient = new MongoClient("use atlas url not local");
+const srcClient = new MongoClient("mongodb://localhost:27017");
+const dstClient = new MongoClient("use atlas url");
 
 const prompt = PromptTemplate.fromTemplate(`
   Answer the question based *only* on the following context:
@@ -38,7 +39,7 @@ const prompt = PromptTemplate.fromTemplate(`
 
 const getVectorRetriever = async () => {
   await dstClient.connect();
-  const dstColl = dstClient.db("test").collection("prayer_vectors");
+  const dstColl = dstClient.db("test").collection("movie_vectors");
 
   return new MongoDBAtlasVectorSearch(embeddings, {
     collection: dstColl,
@@ -56,7 +57,7 @@ export async function POST(req) {
     {context}
     Question: {question}`);
   const { question } = await req.json();
-  console.log({ question });
+  console.log(question);
   const chain = RunnableSequence.from([
     {
       context: retriever.pipe(formatDocumentsAsString),
@@ -71,19 +72,22 @@ export async function POST(req) {
 }
 
 export async function GET() {
+  await srcClient.connect();
+  const srcColl = srcClient.db("sample_mflix").collection("movies");
+  const movieDocs = await srcColl.find({}, { limit: 50 }).toArray();
+
+  const langchainDocs = movieDocs.map(
+    (mv) =>
+      new Document({
+        pageContent: JSON.stringify(mv),
+        metadata: { id: mv._id.toString(), source: "movie collection" },
+      }),
+  );
+
   await dstClient.connect();
-  const dstColl = dstClient.db("test").collection("prayer_vectors");
+  const dstColl = dstClient.db("test").collection("movie_vectors");
 
-  const loader = new TextLoader(path.join(process.cwd(), "app/doc.txt"));
-  const docs = await loader.load();
-
-  const textSplitter = new RecursiveCharacterTextSplitter({
-    chunkSize: 200,
-    chunkOverlap: 20,
-  });
-  const splitted = await textSplitter.splitDocuments(docs);
-
-  await MongoDBAtlasVectorSearch.fromDocuments(splitted, embeddings, {
+  await MongoDBAtlasVectorSearch.fromDocuments(langchainDocs, embeddings, {
     collection: dstColl,
     indexName: "vector_index", // The name of the MongoDB Search index to use.
     textKey: "text", // Field name for the raw text content. Defaults to "text".
