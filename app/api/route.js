@@ -38,7 +38,7 @@ const prompt = PromptTemplate.fromTemplate(`
 
 const getVectorRetriever = async () => {
   await dstClient.connect();
-  const dstColl = dstClient.db("test").collection("prayer_vectors");
+  const dstColl = dstClient.db("test").collection("dec_independence_vectors");
 
   return new MongoDBAtlasVectorSearch(embeddings, {
     collection: dstColl,
@@ -72,7 +72,7 @@ export async function POST(req) {
 
 export async function GET() {
   await dstClient.connect();
-  const dstColl = dstClient.db("test").collection("prayer_vectors");
+  const dstColl = dstClient.db("test").collection("dec_independence_vectors");
 
   const loader = new TextLoader(path.join(process.cwd(), "app/doc.txt"));
   const docs = await loader.load();
